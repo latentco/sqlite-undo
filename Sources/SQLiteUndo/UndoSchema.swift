@@ -52,6 +52,15 @@ enum UndoSQL: Equatable, Sendable {
       var value: String
     }
   }
+
+  /// The columns the entry sets; nil for a delete, which removes the whole row.
+  var restoredColumns: Set<String>? {
+    switch self {
+    case .delete: nil
+    case .insert(let insert): Set(insert.columns)
+    case .update(let update): Set(update.assignments.map(\.column))
+    }
+  }
 }
 
 extension UndoSQL: QueryDecodable {
