@@ -141,6 +141,11 @@ extension Database {
   /// - INSERT (DELETE-reverse) + DELETE (INSERT-reverse) of same row → remove both (no-op)
   /// - INSERT (DELETE-reverse) + UPDATE → keep just the DELETE-reverse (undo = delete)
   /// - Multiple UPDATEs → keep first (true original values)
+  ///
+  /// A pre-existing row's entries are kept as they are when another row of the same table
+  /// has an entry between its first and last. Replayed in reverse, they pass back through the
+  /// states the barrier went through. Merged, rows that exchanged values under a UNIQUE
+  /// constraint conflict when restored in either order.
   func reconcileUndoLogEntries(barrierID: UUID) throws {
     let id = barrierID.uuidString
 
@@ -174,6 +179,18 @@ extension Database {
     var seqsToDelete: [Int] = []
     var seqsToUpdate: [(seq: Int, sql: UndoSQL)] = []
 
+    /// Whether another row of the group's table has an entry between the group's first and last.
+    func isInterleaved(_ group: [UndoLogEntry]) -> Bool {
+      let first = group[0]
+      let last = group[group.count - 1]
+      return entries.contains { entry in
+        entry.tableName == first.tableName
+          && entry.trackedRowid != first.trackedRowid
+          && entry.seq > first.seq
+          && entry.seq < last.seq
+      }
+    }
+
     for (_, group) in groups {
       guard group.count > 1 else { continue }
 
@@ -190,6 +207,8 @@ extension Database {
         for entry in group.dropFirst() {
           seqsToDelete.append(entry.seq)
         }
+      } else if isInterleaved(group) {
+        continue
       } else {
         // First is UPDATE-reverse or INSERT-reverse (pre-existing row).
         // Keep INSERT-reverses (from DELETE) since replay needs them for row re-creation.
