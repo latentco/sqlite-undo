@@ -143,7 +143,8 @@ extension Database {
   /// - Multiple UPDATEs → keep first (true original values)
   ///
   /// A pre-existing row's entries are kept as they are when another row of the same table
-  /// has an entry between its first and last. Replayed in reverse, they pass back through the
+  /// has an entry between its first and last that restores one of the same columns. Replayed
+  /// in reverse, they pass back through the
   /// states the barrier went through. Merged, rows that exchanged values under a UNIQUE
   /// constraint conflict when restored in either order.
   func reconcileUndoLogEntries(barrierID: UUID) throws {
@@ -179,18 +180,6 @@ extension Database {
     var seqsToDelete: [Int] = []
     var seqsToUpdate: [(seq: Int, sql: UndoSQL)] = []
 
-    /// Whether another row of the group's table has an entry between the group's first and last.
-    func isInterleaved(_ group: [UndoLogEntry]) -> Bool {
-      let first = group[0]
-      let last = group[group.count - 1]
-      return entries.contains { entry in
-        entry.tableName == first.tableName
-          && entry.trackedRowid != first.trackedRowid
-          && entry.seq > first.seq
-          && entry.seq < last.seq
-      }
-    }
-
     for (_, group) in groups {
       guard group.count > 1 else { continue }
 
@@ -207,7 +196,7 @@ extension Database {
         for entry in group.dropFirst() {
           seqsToDelete.append(entry.seq)
         }
-      } else if isInterleaved(group) {
+      } else if isInterleaved(entries, group) {
         continue
       } else {
         // First is UPDATE-reverse or INSERT-reverse (pre-existing row).
@@ -244,8 +233,13 @@ extension Database {
               seq: first.seq,
               sql: .update(
                 UndoSQL.UpdateSQL(
-                  table: upd.table, assignments: assignments, rowids: upd.rowids))
-            ))
+                  table: upd.table,
+                  assignments: assignments,
+                  rowids: upd.rowids
+                )
+              )
+            )
+          )
         }
       }
     }
@@ -253,13 +247,61 @@ extension Database {
     for entry in seqsToUpdate {
       let text = entry.sql.tabDelimited
       try self.execute(
-        sql: "UPDATE undolog SET sql = ? WHERE seq = ?", arguments: [text, entry.seq])
+        sql: "UPDATE undolog SET sql = ? WHERE seq = ?",
+        arguments: [text, entry.seq]
+      )
     }
 
     if !seqsToDelete.isEmpty {
       let placeholders = seqsToDelete.map { "\($0)" }.joined(separator: ",")
       try #sql("DELETE FROM undolog WHERE seq IN (\(raw: placeholders))").execute(self)
       logger.debug("Reconciled: removed \(seqsToDelete.count) duplicate undolog entries")
+    }
+  }
+}
+
+/// Whether another row of the group's table has an entry between the group's first and
+/// last that restores one of the group's columns.
+///
+/// Interleaved: rows A and B swap the values of a UNIQUE `slot` column through NULL.
+///
+/// ```
+/// UPDATE t SET slot = NULL WHERE id = A  -- entry 1: A.slot = 1
+/// UPDATE t SET slot = 1 WHERE id = B     -- entry 2: B.slot = 2
+/// UPDATE t SET slot = 2 WHERE id = A     -- entry 3: A.slot = NULL
+/// ```
+///
+/// B's entry restores `slot` between A's first and last, so A's entries are kept. Replayed
+/// in reverse (3, 2, 1), each statement satisfies the constraint. Merged into A.slot = 1,
+/// the replay is A.slot = 1 and B.slot = 2 in some order, and the first fails.
+///
+/// Not interleaved: B's entry restores another column.
+///
+/// ```
+/// UPDATE t SET slot = 3 WHERE id = A     -- entry 1: A.slot = 1
+/// UPDATE t SET name = 'B2' WHERE id = B  -- entry 2: B.name = 'B'
+/// UPDATE t SET slot = 4 WHERE id = A     -- entry 3: A.slot = 3
+/// ```
+///
+/// A's entries merge into A.slot = 1. An entry that deletes a row (the reverse of an insert)
+/// counts as every column, so it always interleaves.
+private func isInterleaved(_ entries: [UndoLogEntry], _ group: [UndoLogEntry]) -> Bool {
+  let first = group[0]
+  let last = group[group.count - 1]
+  return entries.contains { entry in
+    guard
+      entry.tableName == first.tableName,
+      entry.trackedRowid != first.trackedRowid,
+      entry.seq > first.seq,
+      entry.seq < last.seq
+    else {
+      return false
+    }
+    let columns = entry.sql.restoredColumns
+    let groupColumns = group.map { $0.sql.restoredColumns }
+    return groupColumns.contains { groupColumns in
+      guard let groupColumns, let columns else { return true }
+      return !groupColumns.isDisjoint(with: columns)
     }
   }
 }

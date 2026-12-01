@@ -6,7 +6,7 @@ import Testing
 @testable import SQLiteUndo
 
 @Suite(.serialized)
-struct UniqueConstraintTests {
+struct ReconciliationTests {
 
   @Test
   func undoRedoSwapThroughNull() throws {
@@ -63,12 +63,41 @@ struct UniqueConstraintTests {
     try engine.performUndo(barrier: barrier)
     expectNoDifference(try slots(database), [1])
   }
+
+  @Test
+  func updatesBetweenOnOtherColumnsAreMerged() throws {
+    let (database, engine) = try makeSlotDatabase()
+
+    try withUndoDisabled {
+      try database.write { db in
+        try db.execute(
+          sql: #"INSERT INTO "slotItems" ("id", "slot", "name") VALUES (1, 1, 'A'), (2, 2, 'B')"#)
+      }
+    }
+
+    let barrier = try engine.withBarrier("Edit") {
+      try database.write { db in
+        try db.execute(sql: #"UPDATE "slotItems" SET "slot" = 3 WHERE "id" = 1"#)
+        try db.execute(sql: #"UPDATE "slotItems" SET "name" = 'B2' WHERE "id" = 2"#)
+        try db.execute(sql: #"UPDATE "slotItems" SET "slot" = 4 WHERE "id" = 1"#)
+      }
+    }!
+    #expect(barrier.count == 2)
+
+    try engine.performUndo(barrier: barrier)
+    expectNoDifference(try slots(database), [1, 2])
+    let names = try database.read { db in
+      try SlotItem.order(by: \.id).select(\.name).fetchAll(db)
+    }
+    expectNoDifference(names, ["A", "B"])
+  }
 }
 
 @Table("slotItems")
 private struct SlotItem: Identifiable {
   @Column(primaryKey: true) var id: Int
   var slot: Int?
+  var name: String = ""
 }
 
 private func slots(_ database: any DatabaseWriter) throws -> [Int?] {
@@ -84,7 +113,8 @@ private func makeSlotDatabase() throws -> (any DatabaseWriter, UndoCoordinator) 
       sql: """
         CREATE TABLE "slotItems" (
           "id" INTEGER PRIMARY KEY,
-          "slot" INTEGER UNIQUE
+          "slot" INTEGER UNIQUE,
+          "name" TEXT NOT NULL DEFAULT ''
         )
         """)
   }
