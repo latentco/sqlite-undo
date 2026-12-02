@@ -202,7 +202,8 @@ final class UndoCoordinator: Sendable {
     try database.write { db in
       try db.deleteUndoLogEntries(barrierID: id)
     }
-    logger.warning("Discarded unregistered barrier \(id, privacy: .public) — its changes are not undoable")
+    logger.warning(
+      "Discarded unregistered barrier \(id, privacy: .public) — its changes are not undoable")
   }
 
   /// Discard a closed barrier's undolog entries from an async scope.
@@ -210,7 +211,8 @@ final class UndoCoordinator: Sendable {
     try await database.write { db in
       try db.deleteUndoLogEntries(barrierID: id)
     }
-    logger.warning("Discarded unregistered barrier \(id, privacy: .public) — its changes are not undoable")
+    logger.warning(
+      "Discarded unregistered barrier \(id, privacy: .public) — its changes are not undoable")
   }
 
   /// Perform undo for a barrier.

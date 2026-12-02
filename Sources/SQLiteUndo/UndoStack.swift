@@ -254,7 +254,8 @@ extension UndoStack: DependencyKey {
               )
               registerRedo(barrier: barrier, onUndo: onUndo, onRedo: onRedo)
             } catch {
-              logger.error("Undo failed for \"\(barrier.name, privacy: .public)\": \(error, privacy: .public)")
+              logger.error(
+                "Undo failed for \"\(barrier.name, privacy: .public)\": \(error, privacy: .public)")
             }
           }
         }
@@ -294,7 +295,8 @@ extension UndoStack: DependencyKey {
               )
               registerUndo(barrier: barrier, onUndo: onUndo, onRedo: onRedo)
             } catch {
-              logger.error("Redo failed for \"\(barrier.name, privacy: .public)\": \(error, privacy: .public)")
+              logger.error(
+                "Redo failed for \"\(barrier.name, privacy: .public)\": \(error, privacy: .public)")
             }
           }
         }
