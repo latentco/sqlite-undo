@@ -231,7 +231,7 @@ extension UndoStack: DependencyKey {
             "No UndoManager set. Call setUndoManager(), or install the stack with installDefaultUndoStack(undoManager)"
           )
           logger.warning(
-            "\(self.currentState.logDescription(after: "\"\(barrier.name)\" — undoManager is nil, registration dropped"))"
+            "\(self.currentState.logDescription(after: "\"\(barrier.name)\" — undoManager is nil, registration dropped"), privacy: .public)"
           )
           return false
         }
@@ -249,12 +249,12 @@ extension UndoStack: DependencyKey {
                 }
                 $0.redo.append(barrier.name)
               }
-              logger.info(
+              logger.debug(
                 "\(self.currentState.logDescription(after: "undo \"\(barrier.name)\""))"
               )
               registerRedo(barrier: barrier, onUndo: onUndo, onRedo: onRedo)
             } catch {
-              logger.error("Undo failed for \"\(barrier.name)\": \(error)")
+              logger.error("Undo failed for \"\(barrier.name, privacy: .public)\": \(error, privacy: .public)")
             }
           }
         }
@@ -273,7 +273,7 @@ extension UndoStack: DependencyKey {
             "No UndoManager set. Call setUndoManager(), or install the stack with installDefaultUndoStack(undoManager)"
           )
           logger.warning(
-            "\(self.currentState.logDescription(after: "redo \"\(barrier.name)\" — undoManager is nil"))"
+            "\(self.currentState.logDescription(after: "redo \"\(barrier.name)\" — undoManager is nil"), privacy: .public)"
           )
           return
         }
@@ -289,12 +289,12 @@ extension UndoStack: DependencyKey {
                 }
                 $0.undo.append(barrier.name)
               }
-              logger.info(
+              logger.debug(
                 "\(self.currentState.logDescription(after: "redo \"\(barrier.name)\""))"
               )
               registerUndo(barrier: barrier, onUndo: onUndo, onRedo: onRedo)
             } catch {
-              logger.error("Redo failed for \"\(barrier.name)\": \(error)")
+              logger.error("Redo failed for \"\(barrier.name, privacy: .public)\": \(error, privacy: .public)")
             }
           }
         }
@@ -326,7 +326,7 @@ extension UndoStack: DependencyKey {
           $0.undo.append(barrier.name)
           $0.redo = []
         }
-        logger.info("\(target.currentState.logDescription(after: "register \"\(barrier.name)\""))")
+        logger.debug("\(target.currentState.logDescription(after: "register \"\(barrier.name)\""))")
         return true
       },
       currentState: {
@@ -350,9 +350,9 @@ extension UndoStack: DependencyKey {
           )
         }
         if newManager != nil {
-          logger.info("setUndoManager: set")
+          logger.debug("setUndoManager: set")
         } else {
-          logger.warning("setUndoManager: nil")
+          logger.debug("setUndoManager: nil")
         }
       },
       events: { broadcaster.events() },

@@ -72,7 +72,7 @@ final class UndoCoordinator: Sendable {
 
   private func removeOpenBarrier(_ id: UUID) -> String? {
     guard let name = state.withValue({ $0.openBarriers.removeValue(forKey: id) }) else {
-      logger.warning("Attempted to end unknown barrier: \(id)")
+      logger.warning("Attempted to end unknown barrier: \(id, privacy: .public)")
       return nil
     }
     return name
@@ -85,7 +85,7 @@ final class UndoCoordinator: Sendable {
     let count = try db.undoLogCount(barrierID: id)
     guard count > 0 else {
       let tables = registeredTables.sorted()
-      logger.warning(
+      logger.debug(
         """
         End barrier (empty): \(name) — no database changes were captured.
 
@@ -202,7 +202,7 @@ final class UndoCoordinator: Sendable {
     try database.write { db in
       try db.deleteUndoLogEntries(barrierID: id)
     }
-    logger.warning("Discarded unregistered barrier \(id) — its changes are not undoable")
+    logger.warning("Discarded unregistered barrier \(id, privacy: .public) — its changes are not undoable")
   }
 
   /// Discard a closed barrier's undolog entries from an async scope.
@@ -210,7 +210,7 @@ final class UndoCoordinator: Sendable {
     try await database.write { db in
       try db.deleteUndoLogEntries(barrierID: id)
     }
-    logger.warning("Discarded unregistered barrier \(id) — its changes are not undoable")
+    logger.warning("Discarded unregistered barrier \(id, privacy: .public) — its changes are not undoable")
   }
 
   /// Perform undo for a barrier.
