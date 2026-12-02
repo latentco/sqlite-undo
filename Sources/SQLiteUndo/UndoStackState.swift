@@ -23,19 +23,26 @@ public struct UndoStackState: Equatable, Sendable {
 
   /// Formats the state for OSLog output.
   ///
+  /// Each stack lists at most `limit` names, next action first.
+  ///
   /// ```
   /// SQLiteUndo state after "Reject Photos"
-  ///   Undo: Reject Photos, Set Rating
+  ///   Undo: Reject Photos, Set Rating, … 7 more
   ///   Redo: (empty)
   /// ```
-  public func logDescription(after context: String) -> String {
-    let undoList = undo.isEmpty ? "(empty)" : undo.joined(separator: ", ")
-    let redoList = redo.isEmpty ? "(empty)" : redo.joined(separator: ", ")
-    return """
-      SQLiteUndo state after \(context)
-        Undo: \(undoList)
-        Redo: \(redoList)
-      """
+  public func logDescription(after context: String, limit: Int = 5) -> String {
+    """
+    SQLiteUndo state after \(context)
+      Undo: \(Self.logList(undo, limit: limit))
+      Redo: \(Self.logList(redo, limit: limit))
+    """
+  }
+
+  private static func logList(_ names: [String], limit: Int) -> String {
+    guard !names.isEmpty else { return "(empty)" }
+    let shown = names.prefix(limit).joined(separator: ", ")
+    let remaining = names.count - limit
+    return remaining > 0 ? "\(shown), … \(remaining) more" : shown
   }
 }
 
