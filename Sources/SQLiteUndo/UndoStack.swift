@@ -236,6 +236,12 @@ extension UndoStack: DependencyKey {
           return false
         }
         logger.debug("Registering undo: \(barrier.name)")
+        // With `groupsByEvent`, the first group opened in an event goes inside a group that stays
+        // open until the event ends. An app in the background can register many barriers before
+        // its next event, and one undo would revert them all.
+        let groupsByEvent = undoManager.groupsByEvent
+        undoManager.groupsByEvent = false
+        defer { undoManager.groupsByEvent = groupsByEvent }
         undoManager.beginUndoGrouping()
         undoManager.setActionName(barrier.name)
         undoManager.registerUndo(withTarget: self) { [self] _ in
