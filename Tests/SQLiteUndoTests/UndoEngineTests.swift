@@ -1022,6 +1022,53 @@ enum UndoEngineTests {
     }
 
     @Test
+    func barriersInOneEventAreSeparateSteps() throws {
+      // Groups by event, as a window's UndoManager does. The test never returns to the run loop.
+      let testUndoManager = UndoManager()
+
+      try withDependencies {
+        let database = try! makeTestDatabase()
+        $0.defaultDatabase = database
+        $0.defaultUndoStack = .live(testUndoManager)
+        $0.defaultUndoEngine = try! UndoEngine(for: database, tables: TestRecord.self)
+      } operation: {
+        @Dependency(\.defaultDatabase) var database
+        func fetchName() throws -> String? {
+          try database.read { db in try TestRecord.find(1).fetchOne(db)?.name }
+        }
+
+        try undoable("Create") {
+          try database.write { db in
+            try TestRecord.insert { TestRecord(id: 1, name: "Original") }.execute(db)
+          }
+        }
+        try undoable("Rename") {
+          try database.write { db in
+            try TestRecord.find(1).update { $0.name = "Renamed" }.execute(db)
+          }
+        }
+        #expect(testUndoManager.groupsByEvent)
+
+        #expect(testUndoManager.undoActionName == "Rename")
+        testUndoManager.undo()
+        #expect(try fetchName() == "Original")
+
+        #expect(testUndoManager.undoActionName == "Create")
+        testUndoManager.undo()
+        #expect(try fetchName() == nil)
+        #expect(!testUndoManager.canUndo)
+
+        testUndoManager.redo()
+        #expect(try fetchName() == "Original")
+        testUndoManager.redo()
+        #expect(try fetchName() == "Renamed")
+
+        testUndoManager.undo()
+        #expect(try fetchName() == "Original")
+      }
+    }
+
+    @Test
     func endBarrierFromBackgroundThread() throws {
       let testUndoManager = UndoManager()
       try withDependencies {
